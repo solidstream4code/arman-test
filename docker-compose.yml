@@ -1,0 +1,61 @@
+# Production stack for an Oracle Cloud (or any) Linux VM:
+#   db    - Postgres (persistent volume)
+#   web   - Django + Gunicorn (our backend image)
+#   caddy - reverse proxy with automatic HTTPS (Let's Encrypt) + serves /media
+#
+# Usage on the VM:
+#   cp .env.production.example .env   # then edit .env
+#   docker compose up -d --build
+
+services:
+  db:
+    image: postgres:16
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-arman}
+      POSTGRES_USER: ${POSTGRES_USER:-arman}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-arman}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: ./backend
+    restart: always
+    env_file: .env
+    environment:
+      # Compose builds the DB URL from the Postgres vars above.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-arman}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-arman}
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    restart: always
+    environment:
+      BACKEND_DOMAIN: ${BACKEND_DOMAIN:?set BACKEND_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - media:/srv/media:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:

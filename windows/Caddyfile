@@ -1,0 +1,17 @@
+# Caddy reverse proxy for Windows — automatic HTTPS for the backend.
+# Edit the two placeholders below, then save:
+#   <BACKEND_DOMAIN>  ->  your domain, e.g. api.armanwellness.duckdns.org
+#   <MEDIA_PATH>      ->  full path to the media folder, e.g. C:\arman\backend\media
+
+<BACKEND_DOMAIN> {
+	encode gzip
+
+	# Serve uploaded files (product images, payment proofs) straight from disk.
+	handle_path /media/* {
+		root * <MEDIA_PATH>
+		file_server
+	}
+
+	# Everything else (API, /static, /django-admin) goes to Waitress (Django).
+	reverse_proxy 127.0.0.1:8000
+}

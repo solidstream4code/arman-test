@@ -1,0 +1,21 @@
+# Non-secret Django settings. Secrets are mounted as files from arman-secrets.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+data:
+  DJANGO_DEBUG: "false"
+  DJANGO_ALLOWED_HOSTS: "arman.localhost,localhost"
+  CSRF_TRUSTED_ORIGINS: "https://arman.localhost"
+  # Until Lesson 8 the store runs on localhost:8080 and calls the API on localhost:8000.
+  CORS_ALLOWED_ORIGINS: "http://localhost:8080,https://arman.localhost"
+  # HTTP -> HTTPS redirects happen at the edge (Gateway, Lesson 8), not in every Pod.
+  SECURE_SSL_REDIRECT: "false"
+  # Activates the POSTGRES_* database branch in settings.py (step 4).
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  DJANGO_SUPERUSER_USERNAME: admin
+  DJANGO_SUPERUSER_EMAIL: admin@arman.localhost
+  USE_S3: "false"
+  WHATSAPP_ENABLED: "false"
+  TELEGRAM_ENABLED: "false"

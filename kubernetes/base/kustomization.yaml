@@ -1,0 +1,23 @@
+# The BASE: what Arman is, the same in every environment.
+# No image tags, no environment-specific values. Overlays add those.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Every object goes into this namespace (so the files don't repeat it).
+namespace: arman
+
+# Added to every object's metadata only. `labels` (unlike the old commonLabels)
+# leaves selectors and Pod templates alone, which can't change on live objects.
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: arman
+
+resources:
+  - namespace.yaml
+  - postgres-config.yaml
+  - postgres.yaml
+  - backend-config.yaml
+  - media-pvc.yaml
+  - migrate-job.yaml
+  - backend.yaml
+  - frontend.yaml

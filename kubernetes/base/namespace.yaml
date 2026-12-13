@@ -1,0 +1,5 @@
+# Arman gets its own namespace, isolated from everything else in the cluster.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: arman

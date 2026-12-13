@@ -1,0 +1,68 @@
+# Runs ONCE per release: create/update tables, then make sure the admin exists.
+# The tag comes from Kustomize (overlays/local `images:`). A Job's Pod template can't
+# be changed, so `make apply` deletes the old Job before applying the new one.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  labels:
+    app: migrate
+spec:
+  backoffLimit: 2                   # retry at most twice, then mark the Job Failed
+  ttlSecondsAfterFinished: 86400    # auto-delete one day after finishing
+  template:
+    metadata:
+      labels:
+        app: migrate
+    spec:
+      restartPolicy: Never          # a Job Pod must not restart forever
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true          # not root
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000               # lets user 1000 read the mounted secret files
+      initContainers:
+        - name: wait-for-db         # runs first and must succeed
+          image: postgres:17-alpine
+          command: ["sh", "-c", "until pg_isready -h postgres -p 5432; do echo waiting for postgres; sleep 2; done"]
+          securityContext:
+            runAsUser: 70           # "postgres" user in this image
+      containers:
+        - name: migrate
+          image: arman-backend            # tag set by Kustomize
+          imagePullPolicy: IfNotPresent   # image comes from `kind load`, not a registry
+          command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_admin"]
+          envFrom:
+            - configMapRef:
+                name: backend-config      # Django settings + POSTGRES_HOST
+            - configMapRef:
+                name: postgres-config     # POSTGRES_USER, POSTGRES_DB
+          env:                            # only file PATHS, never secret values
+            - name: DJANGO_SECRET_KEY_FILE
+              value: /run/secrets/arman/DJANGO_SECRET_KEY
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/arman/POSTGRES_PASSWORD
+            - name: DJANGO_SUPERUSER_PASSWORD_FILE
+              value: /run/secrets/arman/DJANGO_SUPERUSER_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { memory: 384Mi }
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/arman
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: arman-secrets
+            defaultMode: 0440
+            items:                        # only the 3 keys Django needs
+              - key: DJANGO_SECRET_KEY
+                path: DJANGO_SECRET_KEY
+              - key: POSTGRES_PASSWORD
+                path: POSTGRES_PASSWORD
+              - key: DJANGO_SUPERUSER_PASSWORD
+                path: DJANGO_SUPERUSER_PASSWORD

@@ -1,0 +1,14 @@
+# Uploaded product images + payment proofs (/app/media).
+# ReadWriteOnce = mountable by ONE NODE: Kubernetes schedules both backend Pods
+# onto the node that holds this disk. Real production: object storage (USE_S3=true).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media
+  labels:
+    app: backend
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi

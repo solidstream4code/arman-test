@@ -1,0 +1,8 @@
+# Non-sensitive Postgres settings (the password lives in Secret arman-secrets).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-config
+data:
+  POSTGRES_USER: arman
+  POSTGRES_DB: arman

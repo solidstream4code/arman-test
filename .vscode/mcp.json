@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "codepecker": {
+      "type": "stdio",
+      "command": "/Users/abdul4code/Desktop/CodePecker/.venv/bin/python",
+      "args": ["-m", "codepecker.server"],
+      "env": {
+        "CODEPECKER_TEXT_MODEL": "anthropic/claude-haiku-4-5-20251001"
+      }
+    }
+  }
+}

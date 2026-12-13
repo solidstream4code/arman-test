@@ -1,0 +1,19 @@
+# kind cluster for Arman (laptop lab only; not used in real production).
+# 1 control-plane + 2 workers. The control-plane node is the "front door":
+# your Mac's ports 80/443 are mapped into it (used by the Gateway in Lesson 8).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: arman
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 80          # port inside the node container
+        hostPort: 80               # port on your Mac
+        listenAddress: "127.0.0.1" # only reachable from this Mac, not your Wi-Fi
+        protocol: TCP
+      - containerPort: 443
+        hostPort: 443
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  - role: worker
+  - role: worker

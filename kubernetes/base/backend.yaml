@@ -1,0 +1,149 @@
+# Django API served by gunicorn. The image tag is set by Kustomize (overlays/local).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    app: backend
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5          # old ReplicaSets kept for `make rollback`
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                  # up to 3 Pods during a deploy
+      maxUnavailable: 0            # never fewer than 2 Ready Pods
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000              # group that can read the secret files
+      initContainers:
+        - name: wait-for-db
+          image: postgres:17-alpine
+          command: ["sh", "-c", "until pg_isready -h postgres -p 5432; do echo waiting for postgres; sleep 2; done"]
+          securityContext:
+            runAsUser: 70
+        # New code must not serve an old schema: wait until the migrate Job is done.
+        # `migrate --check` exits non-zero while migrations are still unapplied.
+        - name: wait-for-migrations
+          image: arman-backend
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "until python manage.py migrate --check; do echo waiting for migrations; sleep 3; done"]
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - configMapRef:
+                name: postgres-config
+          env:
+            - name: DJANGO_SECRET_KEY_FILE
+              value: /run/secrets/arman/DJANGO_SECRET_KEY
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/arman/POSTGRES_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits:   { memory: 256Mi }
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/arman
+              readOnly: true
+      containers:
+        - name: backend
+          image: arman-backend            # tag set by Kustomize
+          imagePullPolicy: IfNotPresent
+          # Override the Dockerfile CMD: only serve. Migrations run in the Job.
+          command:
+            - gunicorn
+            - config.wsgi
+            - --bind=0.0.0.0:8000
+            - --workers=2
+            - --threads=4
+            - --worker-class=gthread
+            - --timeout=60
+            - --graceful-timeout=25      # finish in-flight requests on shutdown
+            - --max-requests=500
+            - --max-requests-jitter=50
+            - --access-logfile=-         # request logs to stdout -> kubectl logs
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - configMapRef:
+                name: postgres-config
+          env:                             # file paths only; least privilege: 2 keys
+            - name: HOME                   # user 1000 has no home dir; gunicorn writes its control socket under $HOME
+              value: /tmp
+            - name: DJANGO_SECRET_KEY_FILE
+              value: /run/secrets/arman/DJANGO_SECRET_KEY
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/arman/POSTGRES_PASSWORD
+          # Django rejects Hosts not in ALLOWED_HOSTS; the kubelet calls the Pod IP,
+          # so the probe sends a Host header Django accepts.
+          readinessProbe:
+            httpGet:
+              path: /api/store-config/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: arman.localhost
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          # Liveness only asks "is the process alive?" (TCP), so a database outage
+          # doesn't make Kubernetes restart every backend Pod.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits:   { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/arman
+              readOnly: true
+            - name: media
+              mountPath: /app/media
+      volumes:
+        - name: secrets
+          secret:
+            secretName: arman-secrets
+            defaultMode: 0440
+            items:
+              - key: DJANGO_SECRET_KEY
+                path: DJANGO_SECRET_KEY
+              - key: POSTGRES_PASSWORD
+                path: POSTGRES_PASSWORD
+        - name: media
+          persistentVolumeClaim:
+            claimName: media
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

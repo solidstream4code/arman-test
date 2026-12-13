@@ -1,0 +1,17 @@
+# Netlify build config for the Vue frontend.
+# In the Netlify UI set "Base directory" to: frontend
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Base URL of the RAG assistant service (Oracle VM + Caddy). Vite inlines this
+# into the build so the /assistant chat page knows where to call.
+[build.environment]
+  VITE_ASSISTANT_URL = "https://assistant.arman.com.ng"
+
+# SPA fallback so client-side routes (e.g. /admin/orders/5) work on refresh.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

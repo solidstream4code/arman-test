@@ -1,0 +1,30 @@
+# Render blueprint for the Arman Wellness RAG assistant.
+# Deploy: Render Dashboard -> New -> Blueprint -> connect this repo.
+# It builds rag/Dockerfile as a free web service. Fill the secret env vars
+# (GROQ_API_KEY, REINDEX_TOKEN) in the dashboard when prompted.
+services:
+  - type: web
+    name: arman-wellness-assistant
+    runtime: docker
+    rootDir: rag
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      # Where to pull the product knowledge base from
+      - key: STORE_API_URL
+        value: https://api.arman.com.ng
+      # Built-in cosine vector store — no external service, fits the 512MB free tier.
+      # To use Weaviate instead: set VECTOR_BACKEND=weaviate and add WEAVIATE_URL
+      # + WEAVIATE_API_KEY (a Weaviate Cloud cluster).
+      - key: VECTOR_BACKEND
+        value: memory
+      - key: LLM_MODEL
+        value: llama-3.3-70b-versatile
+      # Lock this to your real site origins in production
+      - key: CORS_ORIGINS
+        value: https://arman.com.ng,https://www.arman.com.ng,https://armanwellness.netlify.app
+      # Secrets — set these in the Render dashboard (not committed)
+      - key: GROQ_API_KEY
+        sync: false
+      - key: REINDEX_TOKEN
+        sync: false

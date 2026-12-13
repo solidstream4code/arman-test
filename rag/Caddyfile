@@ -1,0 +1,5 @@
+# Auto-HTTPS reverse proxy for the assistant. Change the domain to yours.
+assistant.arman.com.ng {
+    encode gzip
+    reverse_proxy assistant:7860
+}

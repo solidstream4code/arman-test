@@ -1,0 +1,22 @@
+# Python / Django
+backend/venv/
+__pycache__/
+*.pyc
+backend/db.sqlite3
+backend/media/
+backend/.env
+backend/staticfiles/
+# Production compose env (contains secrets)
+/.env
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
+# OS / editors
+.DS_Store
+*.log
+
+# Claude Code local settings (per machine)
+.claude/settings.local.json

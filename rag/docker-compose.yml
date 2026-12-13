@@ -1,0 +1,33 @@
+# Self-hosted deploy for the RAG assistant (e.g. an Oracle Cloud Ampere A1 VM).
+# Runs the assistant container behind Caddy for automatic HTTPS on a subdomain.
+#
+#   1. Point DNS: assistant.arman.com.ng -> this VM's public IP
+#   2. Open ports 80 + 443 (Oracle security list + `ufw`/iptables)
+#   3. cp .env.example .env  &&  edit .env (GROQ_API_KEY, REINDEX_TOKEN, ...)
+#   4. docker compose up -d --build
+services:
+  assistant:
+    build: .
+    restart: always
+    env_file: .env
+    environment:
+      - PORT=7860
+    expose:
+      - "7860"
+
+  caddy:
+    image: caddy:2
+    restart: always
+    depends_on:
+      - assistant
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,172 @@
+# CI: prove every push and pull request is safe BEFORE anything reaches a cluster.
+# Builds images but does NOT push them anywhere (that's CI/CD step 3).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: this workflow's token can only read the repo.
+permissions:
+  contents: read
+
+# Push twice quickly -> the older run for the same branch/PR is cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  backend:
+    name: Backend (Django + Postgres 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # A throwaway Postgres next to this job, like a second container in a Pod.
+    # Same version as the cluster (postgres:17-alpine).
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: arman
+          POSTGRES_DB: arman
+          POSTGRES_PASSWORD: ci            # not a secret: this DB lives ~2 minutes
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U arman -d arman"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Same settings path the cluster uses: the POSTGRES_* branch in settings.py.
+    env:
+      DJANGO_DEBUG: "false"
+      DJANGO_SECRET_KEY: ci-only-not-a-real-secret-0123456789-abcdefghijklmnop
+      DJANGO_ALLOWED_HOSTS: localhost
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: arman
+      POSTGRES_USER: arman
+      POSTGRES_PASSWORD: ci
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"           # same as backend/Dockerfile
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Django system checks (production settings)
+        run: python manage.py check --deploy
+
+      - name: Every model change has a migration file
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Migrations apply on real Postgres
+        run: python manage.py migrate --noinput
+
+      - name: Tests
+        run: python manage.py test
+
+  # ---------------------------------------------------------------------------
+  frontend:
+    name: Frontend (Vue build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"               # same as frontend/Dockerfile
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install exact versions from package-lock.json
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  manifests:
+    name: Kubernetes manifests (Kustomize + kubeconform)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      KUBECONFORM_VERSION: v0.8.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install kubeconform
+        run: |
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin kubeconform
+          kubeconform -v
+
+      # kubectl (already on the runner) has Kustomize built in.
+      # -strict also rejects unknown fields, so a typo like "contianers:" fails.
+      - name: Build every overlay and validate it
+        run: |
+          for overlay in kubernetes/overlays/*/; do
+            echo "== $overlay"
+            kubectl kustomize "$overlay" | kubeconform -strict -summary -
+          done
+
+  # ---------------------------------------------------------------------------
+  images:
+    name: Image ${{ matrix.image }} (build + Trivy scan)
+    needs: [backend, frontend]             # only build images for code that passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:                              # the same job, twice, in parallel
+        include:
+          - image: backend
+            context: backend
+            build-args: ""
+          - image: frontend
+            context: frontend
+            build-args: VITE_API_BASE=http://localhost:8000
+    env:
+      TRIVY_VERSION: 0.77.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build arman-${{ matrix.image }}:${{ github.sha }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          build-args: ${{ matrix.build-args }}
+          tags: arman-${{ matrix.image }}:${{ github.sha }}
+          load: true                       # keep it in the runner's Docker for the scan
+          push: false                      # pushing to a registry is step 3
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      # Fail only on CRITICAL vulnerabilities that already have a fix,
+      # i.e. the ones you can actually do something about today.
+      - name: Trivy vulnerability scan
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:${TRIVY_VERSION} image \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress \
+            arman-${{ matrix.image }}:${{ github.sha }}

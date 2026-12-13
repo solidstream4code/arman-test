@@ -1,0 +1,16 @@
+# Automatic HTTPS via Let's Encrypt for the backend domain.
+# BACKEND_DOMAIN is injected from .env (e.g. api.armanwellness.com or
+# armanwellness.duckdns.org). DNS for it must point to the VM's public IP.
+
+{$BACKEND_DOMAIN} {
+	encode gzip
+
+	# Serve uploaded media files directly from the shared volume.
+	handle_path /media/* {
+		root * /srv/media
+		file_server
+	}
+
+	# Everything else (API, /static, /django-admin) goes to Django.
+	reverse_proxy web:8000
+}

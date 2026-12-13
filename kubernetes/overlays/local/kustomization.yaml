@@ -1,0 +1,16 @@
+# The LOCAL overlay: the kind cluster on your Mac.
+# It takes the base and pins the image tags. `make apply` rewrites the tags with
+# `kustomize edit set image`, the same command CI will run in a later step.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+- ../../base
+
+images:
+- name: arman-backend
+  newName: arman-backend
+  newTag: dbb9f34
+- name: arman-frontend
+  newName: arman-frontend
+  newTag: dbb9f34
