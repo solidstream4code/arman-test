@@ -62,10 +62,12 @@ jobs:
         with:
           python-version: "3.12"           # same as backend/Dockerfile
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Install dependencies (app + test tools)
+        run: pip install -r requirements-dev.txt
 
       - name: Django system checks (production settings)
         run: python manage.py check --deploy
@@ -76,8 +78,11 @@ jobs:
       - name: Migrations apply on real Postgres
         run: python manage.py migrate --noinput
 
-      - name: Tests
-        run: python manage.py test
+      # Unit tests (later: integration tests) against the real Postgres service.
+      # Coverage gate: fail if the share of code run by tests drops below the floor.
+      # We raise the floor as we add tests, so coverage can only go up.
+      - name: Tests + coverage
+        run: pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under=25
 
   # ---------------------------------------------------------------------------
   frontend:

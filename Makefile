@@ -31,7 +31,7 @@ RUN_PORT      ?= 8000
         set-image render diff apply backend-status backend-logs \
         frontend-build frontend-load \
         images deploy status seed open rollback restart \
-        ci ci-backend ci-frontend ci-manifests
+        ci ci-backend ci-frontend ci-manifests test-backend
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -206,9 +206,13 @@ ci-manifests: ## Build every overlay and validate it with kubeconform
 		kubectl kustomize "$$overlay" | kubeconform -strict -summary - || exit 1; \
 	done
 
-ci-backend: ## Django checks + missing-migration check (uses backend/venv)
+ci-backend: test-backend ## Django checks + missing-migration check + tests (uses backend/venv)
 	cd backend && ./venv/bin/python manage.py check
 	cd backend && ./venv/bin/python manage.py makemigrations --check --dry-run
+
+test-backend: ## Run the backend tests with coverage (installs test tools into backend/venv)
+	cd backend && ./venv/bin/pip install -q -r requirements-dev.txt
+	cd backend && ./venv/bin/pytest --cov --cov-report=term-missing:skip-covered
 
 ci-frontend: ## Clean install + production build of the frontend
 	cd frontend && npm ci && npm run build
