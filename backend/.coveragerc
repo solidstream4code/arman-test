@@ -1,0 +1,5 @@
+[run]
+source = store
+omit =
+    */migrations/*
+    */tests/*

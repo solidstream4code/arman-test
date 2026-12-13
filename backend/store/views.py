@@ -679,13 +679,22 @@ class CheckoutView(APIView):
         # Validate every line against current stock before creating anything.
         resolved = []
         for line in items:
+            # Malformed lines (not an object, missing keys, non-numeric quantity)
+            # are bad input -> 400 with a message, never a 500.
             try:
-                product = Product.objects.get(pk=line["product"], is_active=True)
-            except Product.DoesNotExist:
+                product_id = line["product"]
+                qty = int(line["quantity"])
+            except (KeyError, TypeError, ValueError):
                 return Response(
-                    {"items": f"Product {line.get('product')} not found."}, status=400
+                    {"items": "Each item needs a product id and a whole-number quantity."},
+                    status=400,
                 )
-            qty = int(line["quantity"])
+            try:
+                product = Product.objects.get(pk=product_id, is_active=True)
+            except (Product.DoesNotExist, ValueError, TypeError):
+                return Response(
+                    {"items": f"Product {product_id} not found."}, status=400
+                )
             if qty < 1:
                 return Response({"items": "Quantity must be at least 1."}, status=400)
             if qty > product.quantity:

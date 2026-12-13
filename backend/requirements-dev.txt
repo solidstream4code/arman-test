@@ -1,0 +1,5 @@
+# Test/CI tools. Never installed in the production image (the Dockerfile uses requirements.txt).
+-r requirements.txt
+pytest>=9.2,<10
+pytest-django>=4.14,<5
+pytest-cov>=7.1,<8
