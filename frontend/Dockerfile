@@ -15,8 +15,23 @@ ENV VITE_API_BASE=${VITE_API_BASE} \
 RUN npm run build
 
 # ---- Stage 2: serve ----
-# nginx-unprivileged runs as a non-root user (101) and listens on 8080.
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+# The official nginx image gets security patches days before nginx-unprivileged,
+# so we start from it and make it non-root ourselves (what nginx-unprivileged does):
+#   - apk upgrade: pick up Alpine fixes released after this base image was built
+#   - no "user" line, pid + temp files in /tmp: user 101 can't write /run or /var/cache
+FROM nginx:1.30-alpine
+RUN apk upgrade --no-cache \
+ && sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
+ && printf '%s\n' \
+      'client_body_temp_path /tmp/client_temp;' \
+      'proxy_temp_path       /tmp/proxy_temp;' \
+      'fastcgi_temp_path     /tmp/fastcgi_temp;' \
+      'uwsgi_temp_path       /tmp/uwsgi_temp;' \
+      'scgi_temp_path        /tmp/scgi_temp;' \
+      > /etc/nginx/conf.d/00-temp-paths.conf \
+ && chown -R 101:0 /var/cache/nginx
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+# 101 = the "nginx" user in this image (frontend.yaml also sets runAsUser: 101).
+USER 101
 EXPOSE 8080
