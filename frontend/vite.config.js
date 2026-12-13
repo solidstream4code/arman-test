@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import vue from "@vitejs/plugin-vue";
 
 export default defineConfig({
@@ -11,5 +11,15 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+  },
+  // Vitest reads this block. jsdom fakes the browser (window, localStorage).
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.js"],
+    restoreMocks: true,
+    coverage: {
+      include: ["src/**/*.{js,vue}"],
+      reporter: ["text-summary", "text"],
+    },
   },
 });

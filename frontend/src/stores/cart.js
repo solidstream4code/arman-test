@@ -15,6 +15,8 @@ export const useCart = defineStore("cart", {
     add(product, qty = 1) {
       const existing = this.items.find((i) => i.id === product.id);
       const max = product.quantity;
+      // Out of stock: never add a 0-quantity line (checkout would reject it).
+      if (!(max > 0)) return;
       if (existing) {
         existing.quantity = Math.min(existing.quantity + qty, max);
       } else {

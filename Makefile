@@ -31,7 +31,7 @@ RUN_PORT      ?= 8000
         set-image render diff apply backend-status backend-logs \
         frontend-build frontend-load \
         images deploy status seed open rollback restart \
-        ci ci-backend ci-frontend ci-manifests test-backend
+        ci ci-backend ci-frontend ci-manifests test-backend test-frontend
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -214,5 +214,8 @@ test-backend: ## Run the backend tests with coverage (installs test tools into b
 	cd backend && ./venv/bin/python -m pip install -q -r requirements-dev.txt
 	cd backend && ./venv/bin/python -m pytest --cov --cov-report=term-missing:skip-covered
 
-ci-frontend: ## Clean install + production build of the frontend
-	cd frontend && npm ci && npm run build
+ci-frontend: ## Clean install + unit tests + production build of the frontend
+	cd frontend && npm ci && npm test && npm run build
+
+test-frontend: ## Run the frontend unit tests (Vitest) with coverage
+	cd frontend && npm run coverage

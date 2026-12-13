@@ -88,7 +88,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   frontend:
-    name: Frontend (Vue build)
+    name: Frontend (Vitest + Vue build)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -105,6 +105,10 @@ jobs:
 
       - name: Install exact versions from package-lock.json
         run: npm ci
+
+      # Vitest: cart maths, login state, components (jsdom, no browser needed).
+      - name: Unit tests
+        run: npm test
 
       - name: Build
         run: npm run build
