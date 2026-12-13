@@ -211,8 +211,8 @@ ci-backend: test-backend ## Django checks + missing-migration check + tests (use
 	cd backend && ./venv/bin/python manage.py makemigrations --check --dry-run
 
 test-backend: ## Run the backend tests with coverage (installs test tools into backend/venv)
-	cd backend && ./venv/bin/pip install -q -r requirements-dev.txt
-	cd backend && ./venv/bin/pytest --cov --cov-report=term-missing:skip-covered
+	cd backend && ./venv/bin/python -m pip install -q -r requirements-dev.txt
+	cd backend && ./venv/bin/python -m pytest --cov --cov-report=term-missing:skip-covered
 
 ci-frontend: ## Clean install + production build of the frontend
 	cd frontend && npm ci && npm run build

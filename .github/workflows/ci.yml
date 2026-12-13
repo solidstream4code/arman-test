@@ -45,6 +45,8 @@ jobs:
       DJANGO_DEBUG: "false"
       DJANGO_SECRET_KEY: ci-only-not-a-real-secret-0123456789-abcdefghijklmnop
       DJANGO_ALLOWED_HOSTS: localhost
+      # Production redirects HTTP->HTTPS; the test client speaks plain HTTP (same as our cluster config).
+      SECURE_SSL_REDIRECT: "false"
       POSTGRES_HOST: localhost
       POSTGRES_PORT: "5432"
       POSTGRES_DB: arman
@@ -78,11 +80,11 @@ jobs:
       - name: Migrations apply on real Postgres
         run: python manage.py migrate --noinput
 
-      # Unit tests (later: integration tests) against the real Postgres service.
+      # Unit + integration tests against the real Postgres service.
       # Coverage gate: fail if the share of code run by tests drops below the floor.
       # We raise the floor as we add tests, so coverage can only go up.
       - name: Tests + coverage
-        run: pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under=25
+        run: pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under=60
 
   # ---------------------------------------------------------------------------
   frontend:
